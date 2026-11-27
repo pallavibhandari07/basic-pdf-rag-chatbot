@@ -1,0 +1,5 @@
+Place a text-based PDF file at documents/sample.pdf before running the live RAG pipeline.
+
+Note: The PDF must contain selectable text (not a scanned image-only PDF).
+If documents/sample.pdf or a Gemini API key is not configured yet, the FastAPI Web UI
+will automatically launch in Demo Mode using a built-in 3-page sample document.

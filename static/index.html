@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF RAG Workbench</title>
+  <style>
+    :root {
+      --bg: #f6f5f1;
+      --surface: #ffffff;
+      --surface-muted: #faf9f6;
+      --border: #e2dfd7;
+      --border-strong: #cfc9bc;
+      --text: #1c1b18;
+      --text-muted: #5f5b52;
+      --text-subtle: #827d72;
+      --accent: #1d4ed8;
+      --accent-ink: #1e3a8a;
+      --accent-soft: #eff4ff;
+      --hit-bg: #ecf7ef;
+      --hit-fg: #166534;
+      --hit-border: #bbf7d0;
+      --miss-bg: #fef2f2;
+      --miss-fg: #991b1b;
+      --miss-border: #fecaca;
+      --warn-bg: #fffbeb;
+      --warn-fg: #92400e;
+      --warn-border: #fde68a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+    }
+
+    /* Topbar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+    }
+
+    .brand .subtitle {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      align-items: center;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+    }
+
+    .status-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+
+    .status-key {
+      color: var(--text-subtle);
+    }
+
+    .status-val {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .status-val.ok {
+      color: var(--hit-fg);
+    }
+
+    .status-val.warn {
+      color: var(--warn-fg);
+    }
+
+    /* Inline 6-stage stepper */
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 14px 0 18px;
+      padding: 9px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: 12.5px;
+    }
+
+    .step {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      color: var(--text-subtle);
+      font-weight: 500;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .step.done {
+      color: var(--text);
+    }
+
+    .step.done .step-num {
+      background: var(--hit-bg);
+      border-color: var(--hit-border);
+      color: var(--hit-fg);
+      font-weight: 700;
+    }
+
+    .step.active {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+
+    .step.active .step-num {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .step-arrow {
+      color: var(--border-strong);
+      font-family: var(--mono);
+      user-select: none;
+    }
+
+    /* Two-column layout */
+    .workbench {
+      display: grid;
+      grid-template-columns: 350px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .workbench {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Collapsible panels */
+    details.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    details.panel + details.panel {
+      margin-top: 16px;
+    }
+
+    details.panel > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid transparent;
+      font-weight: 600;
+      font-size: 13.5px;
+      user-select: none;
+    }
+
+    details.panel[open] > summary {
+      border-bottom-color: var(--border);
+    }
+
+    details.panel > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .summary-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .caret {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: transform 0.12s ease;
+      display: inline-block;
+    }
+
+    details.panel[open] > summary .caret {
+      transform: rotate(90deg);
+    }
+
+    .summary-meta {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .panel-body {
+      padding: 14px;
+    }
+
+    /* Buttons & inputs */
+    button {
+      font-family: var(--sans);
+      font-size: 12.5px;
+      font-weight: 550;
+      padding: 6px 11px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-muted);
+      border-color: var(--text-subtle);
+    }
+
+    button.primary {
+      background: var(--text);
+      color: #ffffff;
+      border-color: var(--text);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #312f2a;
+      border-color: #312f2a;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    input[type="text"],
+    input[type="search"] {
+      width: 100%;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    input:focus {
+      outline: 2px solid var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    /* Left rail: Chunks */
+    .rail-actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .rail-actions button {
+      flex: 1;
+    }
+
+    .ingest-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      min-height: 16px;
+    }
+
+    .chunk-filter {
+      margin-bottom: 10px;
+    }
+
+    .chunk-list {
+      max-height: 640px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+
+    .chunk-card {
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      border-radius: 5px;
+      padding: 9px 10px;
+    }
+
+    .chunk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .chunk-id {
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .chunk-text {
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    /* Right workspace: Query & Answer */
+    .ask-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .ask-row input {
+      flex: 1;
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 9px;
+      align-items: center;
+    }
+
+    .preset-label {
+      font-size: 11.5px;
+      color: var(--text-subtle);
+      margin-right: 2px;
+    }
+
+    .preset-btn {
+      font-size: 11.5px;
+      padding: 3px 8px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+
+    .answer-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 4px;
+      white-space: pre-line;
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+
+    .answer-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    /* Comparison columns */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 760px) {
+      .compare-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    details.subpanel {
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--surface);
+    }
+
+    details.subpanel > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      background: var(--surface-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      border-bottom: 1px solid transparent;
+    }
+
+    details.subpanel[open] > summary {
+      border-bottom-color: var(--border);
+    }
+
+    details.subpanel > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .result-list {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .result-card {
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px 10px;
+      background: var(--surface);
+    }
+
+    .result-card.top-hit {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .result-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .result-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .delta {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 650;
+      font-size: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+
+    .delta.up {
+      background: var(--hit-bg);
+      color: var(--hit-fg);
+      border-color: var(--hit-border);
+    }
+
+    .delta.down {
+      background: var(--miss-bg);
+      color: var(--miss-fg);
+      border-color: var(--miss-border);
+    }
+
+    .result-snippet {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text);
+    }
+
+    /* Evaluation section */
+    .eval-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .eval-summary {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 11.5px;
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 650;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .tag.hit {
+      background: var(--hit-bg);
+      color: var(--hit-fg);
+      border-color: var(--hit-border);
+    }
+
+    .tag.miss {
+      background: var(--miss-bg);
+      color: var(--miss-fg);
+      border-color: var(--miss-border);
+    }
+
+    .empty-state {
+      padding: 14px;
+      text-align: center;
+      color: var(--text-subtle);
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>PDF RAG Workbench</h1>
+        <p class="subtitle">pypdf · all-MiniLM-L6-v2 · ChromaDB · ms-marco-MiniLM-L-6-v2 · gemini-3.8-flash</p>
+      </div>
+      <div class="status-strip" id="statusStrip">
+        <span class="status-item"><span class="status-key">mode</span><span class="status-val" id="stMode">…</span></span>
+        <span class="status-item"><span class="status-key">sample.pdf</span><span class="status-val" id="stPdf">…</span></span>
+        <span class="status-item"><span class="status-key">embeddings</span><span class="status-val" id="stEmbed">…</span></span>
+        <span class="status-item"><span class="status-key">gemini</span><span class="status-val" id="stGemini">…</span></span>
+      </div>
+    </header>
+
+    <nav class="stepper" aria-label="RAG pipeline stages">
+      <span class="step" data-stage="load"><span class="step-num">1</span>Load</span>
+      <span class="step-arrow">→</span>
+      <span class="step" data-stage="clean"><span class="step-num">2</span>Clean</span>
+      <span class="step-arrow">→</span>
+      <span class="step" data-stage="chunk"><span class="step-num">3</span>Chunk</span>
+      <span class="step-arrow">→</span>
+      <span class="step" data-stage="index"><span class="step-num">4</span>Index</span>
+      <span class="step-arrow">→</span>
+      <span class="step" data-stage="rerank"><span class="step-num">5</span>Rerank</span>
+      <span class="step-arrow">→</span>
+      <span class="step" data-stage="evaluate"><span class="step-num">6</span>Evaluate</span>
+    </nav>
+
+    <main class="workbench">
+      <!-- Left Rail: Document Chunks -->
+      <aside>
+        <details class="panel" open>
+          <summary>
+            <span class="summary-left"><span class="caret">▸</span>Document Chunks</span>
+            <span class="summary-meta" id="chunksMeta">0 chunks</span>
+          </summary>
+          <div class="panel-body">
+            <div class="rail-actions">
+              <button id="btnIndexPdf" type="button">Index sample.pdf</button>
+              <button id="btnUseDemo" type="button">Demo</button>
+            </div>
+            <div class="ingest-note" id="ingestNote">Initializing…</div>
+            <div class="chunk-filter">
+              <input
+                type="search"
+                id="chunkFilter"
+                placeholder="Filter by text, chunk_0, or page 2…"
+                aria-label="Filter chunks"
+              />
+            </div>
+            <div class="chunk-list" id="chunkList">
+              <div class="empty-state">No chunks loaded yet.</div>
+            </div>
+          </div>
+        </details>
+      </aside>
+
+      <!-- Right Workspace -->
+      <section>
+        <!-- Ask & Inspect Retrieval -->
+        <details class="panel" open>
+          <summary>
+            <span class="summary-left"><span class="caret">▸</span>Ask &amp; Inspect Retrieval</span>
+            <span class="summary-meta" id="askMeta">top_k=5 · fetch_k=10</span>
+          </summary>
+          <div class="panel-body">
+            <div class="ask-row">
+              <input
+                type="text"
+                id="questionInput"
+                value="How does Retrieval-Augmented Generation reduce LLM hallucinations?"
+                placeholder="Ask a question grounded in the document…"
+                aria-label="Question input"
+              />
+              <button id="btnAsk" class="primary" type="button">Ask</button>
+            </div>
+
+            <div class="preset-row" id="presetRow">
+              <span class="preset-label">Presets:</span>
+              <button type="button" class="preset-btn" data-q="What is Artificial Intelligence and how does narrow AI differ from general AI?">Narrow vs General AI</button>
+              <button type="button" class="preset-btn" data-q="What are the three main types of Machine Learning?">ML Paradigms</button>
+              <button type="button" class="preset-btn" data-q="How does Retrieval-Augmented Generation reduce LLM hallucinations?">How RAG Reduces Hallucinations</button>
+              <button type="button" class="preset-btn" data-q="What is the orbital period of Neptune?">Out-of-Scope Test</button>
+            </div>
+
+            <div class="answer-box" id="answerBox">
+              <span class="answer-label">Grounded Answer</span>
+              <span id="answerText">Waiting for query…</span>
+            </div>
+
+            <div class="compare-grid">
+              <details class="subpanel" open>
+                <summary>
+                  <span>1. Vector Search</span>
+                  <span class="summary-meta" id="vectorMeta">0 candidates</span>
+                </summary>
+                <div class="result-list" id="vectorList">
+                  <div class="empty-state">Run a query to inspect vector candidates.</div>
+                </div>
+              </details>
+
+              <details class="subpanel" open>
+                <summary>
+                  <span>2. Cross-Encoder Rerank</span>
+                  <span class="summary-meta" id="rerankMeta">0 results</span>
+                </summary>
+                <div class="result-list" id="rerankList">
+                  <div class="empty-state">Run a query to inspect reranked scores.</div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </details>
+
+        <!-- Retrieval Evaluation -->
+        <details class="panel" open>
+          <summary>
+            <span class="summary-left"><span class="caret">▸</span>Retrieval Evaluation (Hit Rate@5)</span>
+            <span class="summary-meta" id="evalMeta">not run</span>
+          </summary>
+          <div class="panel-body">
+            <div class="eval-toolbar">
+              <div class="eval-summary" id="evalSummary">Hit Rate@5: —</div>
+              <button id="btnEvaluate" type="button">Run Evaluation</button>
+            </div>
+            <div style="overflow-x: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Result</th>
+                    <th>Question</th>
+                    <th>Expected IDs</th>
+                    <th>Retrieved@5</th>
+                  </tr>
+                </thead>
+                <tbody id="evalTableBody">
+                  <tr>
+                    <td colspan="4" class="empty-state">Evaluation has not run yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      status: null,
+      chunks: [],
+      completedStages: new Set(),
+      activeStage: null,
+    };
+
+    const STAGE_ORDER = ["load", "clean", "chunk", "index", "rerank", "evaluate"];
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function updateStepper(activeStage, markDoneUpTo = null) {
+      if (markDoneUpTo) {
+        const idx = STAGE_ORDER.indexOf(markDoneUpTo);
+        for (let i = 0; i <= idx; i++) {
+          state.completedStages.add(STAGE_ORDER[i]);
+        }
+      }
+      state.activeStage = activeStage;
+
+      document.querySelectorAll(".stepper .step").forEach((el) => {
+        const stage = el.dataset.stage;
+        el.classList.remove("active", "done");
+        if (stage === state.activeStage) {
+          el.classList.add("active");
+        } else if (state.completedStages.has(stage)) {
+          el.classList.add("done");
+        }
+      });
+    }
+
+    function renderStatus(status) {
+      state.status = status;
+      const modeEl = document.getElementById("stMode");
+      const pdfEl = document.getElementById("stPdf");
+      const embedEl = document.getElementById("stEmbed");
+      const gemEl = document.getElementById("stGemini");
+
+      modeEl.textContent = status.active_mode;
+      modeEl.className = "status-val " + (status.active_mode === "live" ? "ok" : "warn");
+
+      pdfEl.textContent = status.pdf_exists ? "present" : "missing";
+      pdfEl.className = "status-val " + (status.pdf_exists ? "ok" : "warn");
+
+      embedEl.textContent = status.sentence_transformers_installed ? "ready" : "demo";
+      embedEl.className = "status-val " + (status.sentence_transformers_installed ? "ok" : "warn");
+
+      gemEl.textContent = status.api_key_set ? "configured" : "unset";
+      gemEl.className = "status-val " + (status.api_key_set ? "ok" : "warn");
+
+      const btnPdf = document.getElementById("btnIndexPdf");
+      btnPdf.disabled = !status.pdf_exists;
+      btnPdf.title = status.pdf_exists
+        ? "Load, clean, chunk, and index documents/sample.pdf"
+        : "Place a text-based PDF at documents/sample.pdf first";
+    }
+
+    function renderChunks() {
+      const query = document.getElementById("chunkFilter").value.trim().toLowerCase();
+      const listEl = document.getElementById("chunkList");
+      const metaEl = document.getElementById("chunksMeta");
+
+      const pageMatch = query.match(/^page\s+(\d+)$/i);
+      const filtered = state.chunks.filter((chunk) => {
+        if (!query) return true;
+        if (pageMatch) {
+          return Number(chunk.page) === Number(pageMatch[1]);
+        }
+        return (
+          chunk.id.toLowerCase().includes(query) ||
+          chunk.text.toLowerCase().includes(query) ||
+          `page ${chunk.page}`.includes(query)
+        );
+      });
+
+      metaEl.textContent =
+        filtered.length === state.chunks.length
+          ? `${state.chunks.length} chunks`
+          : `${filtered.length} / ${state.chunks.length} chunks`;
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-state">No chunks match "${escapeHtml(query)}".</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .map(
+          (c) => `
+          <div class="chunk-card">
+            <div class="chunk-head">
+              <span class="chunk-id">${escapeHtml(c.id)}</span>
+              <span>page ${escapeHtml(c.page)} · ${c.text.length} chars</span>
+            </div>
+            <div class="chunk-text">${escapeHtml(c.text)}</div>
+          </div>`
+        )
+        .join("");
+    }
+
+    function formatDeltaBadge(delta) {
+      if (delta > 0) {
+        return `<span class="delta up" title="Moved up ${delta} rank(s) after reranking">↑${delta}</span>`;
+      }
+      if (delta < 0) {
+        return `<span class="delta down" title="Moved down ${Math.abs(delta)} rank(s) after reranking">↓${Math.abs(delta)}</span>`;
+      }
+      return `<span class="delta" title="Rank unchanged">=</span>`;
+    }
+
+    function renderAskResults(data) {
+      document.getElementById("answerText").textContent = data.answer || "";
+      document.getElementById("askMeta").textContent = `mode=${data.mode} · top_k=${data.reranked_results.length}`;
+
+      const vectorList = document.getElementById("vectorList");
+      const rerankList = document.getElementById("rerankList");
+      document.getElementById("vectorMeta").textContent = `${data.vector_results.length} candidates`;
+      document.getElementById("rerankMeta").textContent = `${data.reranked_results.length} reranked`;
+
+      if (!data.vector_results.length) {
+        vectorList.innerHTML = `<div class="empty-state">No vector candidates returned.</div>`;
+      } else {
+        vectorList.innerHTML = data.vector_results
+          .map(
+            (item, idx) => `
+            <div class="result-card">
+              <div class="result-meta">
+                <span>#${idx + 1} · <strong>${escapeHtml(item.id)}</strong> · page ${escapeHtml(item.page)}</span>
+                <span>dist=${Number(item.distance).toFixed(4)}</span>
+              </div>
+              <div class="result-snippet">${escapeHtml(item.text)}</div>
+            </div>`
+          )
+          .join("");
+      }
+
+      if (!data.reranked_results.length) {
+        rerankList.innerHTML = `<div class="empty-state">No reranked results returned.</div>`;
+      } else {
+        rerankList.innerHTML = data.reranked_results
+          .map(
+            (item, idx) => `
+            <div class="result-card ${idx === 0 ? "top-hit" : ""}">
+              <div class="result-meta">
+                <span>#${idx + 1} · <strong>${escapeHtml(item.id)}</strong> · page ${escapeHtml(item.page)}</span>
+                <span class="result-badges">
+                  ${formatDeltaBadge(Number(item.rank_delta || 0))}
+                  <span>score=${Number(item.rerank_score).toFixed(4)}</span>
+                </span>
+              </div>
+              <div class="result-snippet">${escapeHtml(item.text)}</div>
+            </div>`
+          )
+          .join("");
+      }
+    }
+
+    function renderEvaluation(data) {
+      const pct = (data.hit_rate * 100).toFixed(0);
+      document.getElementById("evalSummary").textContent =
+        `Hit Rate@${data.k}: ${data.hits} / ${data.total} (${pct}%)`;
+      document.getElementById("evalMeta").textContent = `${data.hits}/${data.total} hits`;
+
+      const tbody = document.getElementById("evalTableBody");
+      if (!data.rows.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Evaluation dataset is empty.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data.rows
+        .map((row) => {
+          const isHit = Number(row.hit) === 1;
+          const tag = isHit
+            ? `<span class="tag hit">HIT (1)</span>`
+            : `<span class="tag miss">MISS (0)</span>`;
+          return `
+            <tr>
+              <td>${tag}</td>
+              <td>${escapeHtml(row.question)}</td>
+              <td class="mono">${escapeHtml((row.relevant_ids || []).join(", ") || "—")}</td>
+              <td class="mono">${escapeHtml((row.retrieved_ids || []).join(", ") || "—")}</td>
+            </tr>`;
+        })
+        .join("");
+    }
+
+    async function fetchStatus() {
+      const res = await fetch("/api/status");
+      if (!res.ok) throw new Error(`Status failed (${res.status})`);
+      const status = await res.json();
+      renderStatus(status);
+      return status;
+    }
+
+    async function runIngest(useDemo) {
+      updateStepper("index", "chunk");
+      document.getElementById("ingestNote").textContent = useDemo
+        ? "Loading built-in demo document…"
+        : "Loading, cleaning, chunking, and indexing sample.pdf…";
+
+      const res = await fetch(`/api/ingest?use_demo=${useDemo ? "true" : "false"}`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Ingest failed (${res.status})`);
+      }
+      const data = await res.json();
+      state.chunks = data.chunks || [];
+      renderStatus(data);
+      renderChunks();
+      document.getElementById("ingestNote").textContent = data.message || "Ready.";
+      updateStepper(null, "index");
+      return data;
+    }
+
+    async function runAsk(questionText = null) {
+      const input = document.getElementById("questionInput");
+      const btn = document.getElementById("btnAsk");
+      const question = (questionText !== null ? questionText : input.value).trim();
+      if (!question) return;
+
+      input.value = question;
+      btn.disabled = true;
+      btn.textContent = "Running…";
+      updateStepper("rerank", "index");
+
+      try {
+        const res = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, top_k: 5, fetch_k: 10 }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `Ask failed (${res.status})`);
+        }
+        const data = await res.json();
+        renderAskResults(data);
+        updateStepper(null, "rerank");
+      } catch (err) {
+        document.getElementById("answerText").textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ask";
+      }
+    }
+
+    async function runEvaluate() {
+      const btn = document.getElementById("btnEvaluate");
+      btn.disabled = true;
+      btn.textContent = "Running…";
+      updateStepper("evaluate", "rerank");
+
+      try {
+        const res = await fetch("/api/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ k: 5, dataset: null }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `Evaluate failed (${res.status})`);
+        }
+        const data = await res.json();
+        renderEvaluation(data);
+        updateStepper(null, "evaluate");
+      } catch (err) {
+        document.getElementById("evalSummary").textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Evaluation";
+      }
+    }
+
+    // Event bindings
+    document.getElementById("chunkFilter").addEventListener("input", renderChunks);
+
+    document.getElementById("btnIndexPdf").addEventListener("click", async () => {
+      try {
+        await runIngest(false);
+        await runAsk();
+        await runEvaluate();
+      } catch (err) {
+        document.getElementById("ingestNote").textContent = `Error: ${err.message}`;
+      }
+    });
+
+    document.getElementById("btnUseDemo").addEventListener("click", async () => {
+      try {
+        await runIngest(true);
+        await runAsk();
+        await runEvaluate();
+      } catch (err) {
+        document.getElementById("ingestNote").textContent = `Error: ${err.message}`;
+      }
+    });
+
+    document.getElementById("btnAsk").addEventListener("click", () => runAsk());
+
+    document.getElementById("questionInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runAsk();
+      }
+    });
+
+    document.getElementById("presetRow").addEventListener("click", (e) => {
+      const btn = e.target.closest(".preset-btn");
+      if (btn && btn.dataset.q) {
+        runAsk(btn.dataset.q);
+      }
+    });
+
+    document.getElementById("btnEvaluate").addEventListener("click", runEvaluate);
+
+    // Boot sequence: /api/status -> /api/ingest -> /api/ask -> /api/evaluate
+    window.addEventListener("DOMContentLoaded", async () => {
+      try {
+        const status = await fetchStatus();
+        await runIngest(!status.live_ready);
+        await runAsk();
+        await runEvaluate();
+      } catch (err) {
+        document.getElementById("ingestNote").textContent = `Startup error: ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
